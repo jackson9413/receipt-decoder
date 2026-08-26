@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt Decoder — paste a receipt, get a structured expense</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🧾</span>
+    <span class="title">Receipt Decoder</span>
+    <span class="tag">local-first expense categorization &amp; parse-quality scoring</span>
+  </div>
+  <div class="kbd-row">
+    <span class="kbd">paste receipt → parse → save → export</span>
+  </div>
+</header>
+
+<main class="grid">
+
+  <!-- LEFT: paste + controls -->
+  <section class="card paste-card">
+    <h2>1. Paste receipt</h2>
+    <p class="hint">Copy the receipt text — from email, photo-OCR, POS printout, statement line, whatever. The parser doesn't care about formatting.</p>
+    <textarea id="raw_text" placeholder="Paste receipt text here…&#10;&#10;Example:&#10;APPLE STORE&#10;2026-08-22&#10;Magic Mouse        79.00&#10;Subtotal         127.00&#10;Tax               10.16&#10;TOTAL            137.16&#10;VISA ****4242"></textarea>
+
+    <div class="form-row">
+      <label>Business use %
+        <input id="business_pct" type="number" min="0" max="100" step="5" value="0">
+      </label>
+      <label>Notes
+        <input id="notes" type="text" placeholder="Project / client / trip purpose">
+      </label>
+    </div>
+
+    <div class="button-row">
+      <button id="btn_parse" class="primary">Parse receipt</button>
+      <button id="btn_sample" class="ghost">Load sample</button>
+      <button id="btn_clear" class="ghost">Clear</button>
+    </div>
+
+    <details class="samples-block">
+      <summary>6 sample receipts (incl. messy)</summary>
+      <ol id="samples_list"></ol>
+    </details>
+  </section>
+
+  <!-- RIGHT: results -->
+  <section class="card result-card">
+    <h2>2. Parsed result</h2>
+    <div id="result_empty" class="empty-state">
+      Paste a receipt and hit <b>Parse</b>. The decoder will identify the vendor, pick a category, run totals math, extract line items, flag issues, and score parse quality.
+    </div>
+    <div id="result_panel" class="hidden">
+
+      <div class="score-block">
+        <div class="score-circle" id="score_circle">
+          <span id="score_num">0</span>
+          <small>parse quality</small>
+        </div>
+        <div class="score-side">
+          <div class="verdict" id="verdict_chip">—</div>
+          <div class="vendor-line">
+            <span class="vendor" id="vendor_disp">—</span>
+            <span class="cat" id="cat_disp">—</span>
+          </div>
+          <div class="total-line">
+            <span class="currency" id="currency_disp">USD</span>
+            <span class="total" id="total_disp">0.00</span>
+          </div>
+          <div class="deduct-line" id="deduct_disp">—</div>
+        </div>
+      </div>
+
+      <h3>Parse axes (0-100)</h3>
+      <div class="axes" id="axes"></div>
+
+      <h3>Fields</h3>
+      <table class="fields">
+        <tr><th>Vendor (normalized)</th><td id="f_vendor">—</td></tr>
+        <tr><th>Vendor (raw)</th><td id="f_vendor_raw">—</td></tr>
+        <tr><th>Date</th><td id="f_date">—</td></tr>
+        <tr><th>Category</th><td id="f_cat">—</td></tr>
+        <tr><th>Subcategory</th><td id="f_sub">—</td></tr>
+        <tr><th>Subtotal</th><td id="f_subtotal">—</td></tr>
+        <tr><th>Tax</th><td id="f_tax">—</td></tr>
+        <tr><th>Tip</th><td id="f_tip">—</td></tr>
+        <tr><th>Total</th><td id="f_total">—</td></tr>
+        <tr><th>Payment</th><td id="f_payment">—</td></tr>
+      </table>
+
+      <h3>Line items <small id="items_count"></small></h3>
+      <div class="items-wrap">
+        <table class="items">
+          <thead><tr><th>Qty</th><th>Description</th><th style="text-align:right">Price</th></tr></thead>
+          <tbody id="items_body"></tbody>
+        </table>
+      </div>
+
+      <h3>Insights</h3>
+      <ul class="bullets" id="insights_list"></ul>
+
+      <h3>Flags</h3>
+      <ul class="bullets flags" id="flags_list"></ul>
+
+      <h3>Recommendations</h3>
+      <ul class="bullets recs" id="recs_list"></ul>
+
+      <div class="button-row">
+        <a id="btn_export_md" class="ghost" href="#" download>Export Markdown</a>
+        <a id="btn_export_json" class="ghost" href="#" download>Export JSON</a>
+        <button id="btn_rate" class="ghost">Mark verified ★</button>
+        <span class="rating-row" id="rating_row">
+          <span class="star" data-v="1">★</span>
+          <span class="star" data-v="2">★</span>
+          <span class="star" data-v="3">★</span>
+          <span class="star" data-v="4">★</span>
+          <span class="star" data-v="5">★</span>
+        </span>
+        <button id="btn_delete" class="danger">Delete</button>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<!-- HISTORY + STATS -->
+<section class="grid-2col">
+
+  <section class="card">
+    <h2>3. Recent receipts</h2>
+    <p class="hint">Most recent 50 receipts from this device.</p>
+    <table class="history">
+      <thead><tr>
+        <th>#</th><th>Date</th><th>Vendor</th><th>Cat</th><th style="text-align:right">Total</th><th>Score</th><th>Verdict</th><th>★</th><th></th>
+      </tr></thead>
+      <tbody id="history_body"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>4. Lifetime stats</h2>
+    <div id="stats_empty" class="empty-state">No data yet.</div>
+    <div id="stats_panel" class="hidden">
+      <div class="stat-row">
+        <div class="stat"><span class="big" id="stat_count">0</span><small>receipts</small></div>
+        <div class="stat"><span class="big" id="stat_spend">$0</span><small>total spend</small></div>
+        <div class="stat"><span class="big" id="stat_deduct">$0</span><small>deductible</small></div>
+        <div class="stat"><span class="big" id="stat_business">$0</span><small>business-use value</small></div>
+      </div>
+      <h3>Spend by category</h3>
+      <div id="cat_bars" class="cat-bars"></div>
+      <h3>Average parse quality</h3>
+      <div class="score-circle small" id="avg_score_circle"><span id="avg_score_num">0</span></div>
+    </div>
+  </section>
+
+</section>
+
+<footer class="foot">
+  <small>
+    Local-first. SQLite at <code>./receipt_decoder.db</code>. No LLM, no API keys.
+    Built <time datetime="2026-08-26">2026-08-26</time>.
+  </small>
+</footer>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
